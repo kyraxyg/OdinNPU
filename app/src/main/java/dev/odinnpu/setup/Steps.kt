@@ -35,6 +35,20 @@ data class Status(val v: Map<String, String>) {
     val qnnModule get() = yes("qnn_mod")
     val qnnPending get() = yes("qnn_pending")
 
+    // read-only diagnostics
+    /** open, closed or unknown: what the FastRPC driver logged about the "part defective" fuse gate. */
+    val gate get() = v["gate"] ?: "unknown"
+    val gateLine get() = v["gate_line"].orEmpty()
+    val dmesgUp get() = yes("dmesg_up")
+    val dmesgRpmsg get() = yes("dmesg_rpmsg")
+    val dmesgCrash get() = yes("dmesg_crash")
+    val recovery get() = v["rp_recovery"].orEmpty()
+    val firmware get() = v["rp_firmware"].orEmpty()
+    val memAvailMb get() = v["mem_avail_mb"]?.toIntOrNull()
+    val pingRunning get() = yes("ping_running")
+    /** The CDSP exists but is stopped or crashed: the experimental restart may bring it back. */
+    val canRestart get() = koLoaded && (cdsp == "offline" || cdsp == "crashed")
+
     /** The module's crash guard switched it off after a boot that never finished loading. */
     val crashGuardTripped get() = modDisabled && modLog.contains("did not finish")
     val moduleCurrent get() = modPending || (modVersion == Payload.MODULE_VERSION && !modDisabled && !modRemove)
@@ -74,6 +88,8 @@ data class Session(
     val payloadOk: Boolean = true,
     val gpu: String = "",
     val ping: Boolean? = null,
+    /** Why the test failed, in one sentence; [R.string.empty] when nothing is known. */
+    @StringRes val pingHint: Int = R.string.empty,
     /** This app could open /dev/fastrpc-cdsp, as AI apps do. */
     val appOpen: Boolean? = null,
     val loadInterrupted: Boolean = false,
@@ -129,6 +145,7 @@ fun evaluate(s: Status, session: Session): List<StepView> {
     when {
         s.npuOn -> add(StepId.LOAD, StepState.DONE, Msg(R.string.load_on))
         !ready -> add(StepId.LOAD, StepState.WAITING, Msg(R.string.waiting))
+        s.canRestart -> add(StepId.LOAD, StepState.FAILED, Msg(R.string.load_restart, listOf(s.cdsp)))
         s.koLoaded -> add(StepId.LOAD, StepState.FAILED, Msg(R.string.load_stuck, listOf(s.cdsp)))
         session.loadInterrupted -> add(StepId.LOAD, StepState.WARN, Msg(R.string.load_interrupted))
         else -> add(StepId.LOAD, StepState.ACTION, Msg(R.string.load_off, listOf(s.cdsp)))
@@ -149,7 +166,8 @@ fun evaluate(s: Status, session: Session): List<StepView> {
     when {
         !done(StepId.ACCESS) -> add(StepId.TEST, StepState.WAITING, Msg(R.string.waiting))
         session.ping == true -> add(StepId.TEST, StepState.DONE, Msg(R.string.test_ok, listOf(Msg(appPing))))
-        session.ping == false -> add(StepId.TEST, StepState.FAILED, Msg(R.string.test_fail))
+        s.pingRunning -> add(StepId.TEST, StepState.FAILED, Msg(R.string.test_fail, listOf(Msg(R.string.hint_hung))))
+        session.ping == false -> add(StepId.TEST, StepState.FAILED, Msg(R.string.test_fail, listOf(Msg(session.pingHint))))
         else -> add(StepId.TEST, StepState.ACTION, Msg(R.string.test_ready))
     }
     // 9. optional QNN 2.50 package, downloaded by the user
@@ -180,4 +198,16 @@ fun evaluate(s: Status, session: Session): List<StepView> {
         else -> add(StepId.REBOOT, StepState.ACTION, Msg(R.string.reboot_needed))
     }
     return out
+}
+
+/** Turns a failed test's output into one sentence. Only causes we have seen are named. */
+@StringRes
+fun pingHint(out: String, values: Map<String, String>, s: Status): Int = when {
+    values["ping"] == "hung" || values["ping"] == "busy" -> R.string.hint_hung
+    s.gate == "closed" -> R.string.hint_gate
+    out.contains("not accessible for the namespace") -> R.string.hint_namespace
+    values["ping_err"].equals("0x80000406", ignoreCase = true) -> R.string.hint_skel
+    out.contains("Permission denied") -> R.string.hint_permission
+    !s.npuOn -> R.string.hint_cdsp_down
+    else -> R.string.empty
 }

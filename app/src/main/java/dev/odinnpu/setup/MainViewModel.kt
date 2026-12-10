@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Ask { LOAD, REBOOT, UNINSTALL, REENABLE, QNN }
+enum class Ask { LOAD, REBOOT, UNINSTALL, REENABLE, QNN, RESTART }
 
 data class UiState(
     val status: Status = Status(emptyMap()),
@@ -111,6 +111,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(ask = Ask.REBOOT) }
             }
             Ask.QNN -> _ui.update { it.copy(pickQnn = true) }
+            Ask.RESTART -> launchBusy {
+                updateSession { it.copy(running = StepId.LOAD) }
+                try {
+                    appendLog(Root.run("$helper restart", timeoutSec = 60).tail(3))
+                    readStatus()
+                } finally {
+                    updateSession { it.copy(running = null) }
+                }
+            }
             Ask.REENABLE -> launchBusy {
                 appendLog(Root.run("$helper enable").tail())
                 readStatus()
@@ -131,6 +140,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One step, from its card. */
     fun runStep(id: StepId) {
+        if (id == StepId.LOAD && _ui.value.status.canRestart) { _ui.update { it.copy(ask = Ask.RESTART) }; return }
         if (id == StepId.LOAD && !loadConfirmed) { _ui.update { it.copy(ask = Ask.LOAD) }; return }
         if (id == StepId.REBOOT) { askReboot(); return }
         if (id == StepId.QNN) { _ui.update { it.copy(ask = Ask.QNN) }; return }
@@ -151,6 +161,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     next.state == StepState.BLOCKED || next.state == StepState.WAITING && next.id != StepId.DEVICE -> break
                     next.id == StepId.REBOOT -> { askReboot(); break }
                     next.id == StepId.INSTALL && _ui.value.status.crashGuardTripped -> { _ui.update { it.copy(ask = Ask.REENABLE) }; break }
+                    next.id == StepId.LOAD && _ui.value.status.canRestart -> { _ui.update { it.copy(ask = Ask.RESTART) }; break }
                     next.id == StepId.LOAD && !loadConfirmed -> {
                         runAllAfterAsk = true
                         _ui.update { it.copy(ask = Ask.LOAD) }
@@ -198,11 +209,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 StepId.ACCESS -> { appendLog(Root.run("$helper access").tail(3)); readStatus() }
                 StepId.TEST -> {
                     val path = Payload.ping(ctx).absolutePath
-                    val r = Root.run("$helper ping $path", timeoutSec = 30)
-                    appendLog(r.tail(3))
+                    // the helper waits up to 60 s and never kills the test (see odinnpu.sh)
+                    val r = Root.run("$helper ping $path", timeoutSec = 90)
+                    appendLog(r.tail(4))
                     val rootOk = r.values["ping_rc"] == "0"
                     val appOk = withContext(Dispatchers.IO) { appCanOpenFastrpc() }
-                    updateSession { it.copy(ping = rootOk, appOpen = appOk) }
+                    val status = readStatus()
+                    val hint = if (rootOk) R.string.empty else pingHint(r.out, r.values, status)
+                    updateSession { it.copy(ping = rootOk, appOpen = appOk, pingHint = hint) }
                 }
                 StepId.INSTALL -> {
                     val zip = Payload.zip(ctx)

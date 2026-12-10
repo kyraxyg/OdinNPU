@@ -135,7 +135,7 @@ class SetupTest {
         val helper = File(assets, "odinnpu.sh").readText()
         val ping = helper.substringAfter("ping)").substringBefore(";;")
         assertTrue(ping.contains("cp \"\$2\" \$TMP/npu_ping"))
-        assertTrue(ping.contains("\$TMP/npu_ping; echo"))
+        assertTrue(ping.contains("\$TMP/npu_ping > \$TMP/ping.out"))
         assertTrue(helper.contains("TMP=/data/local/tmp/"))
     }
 
@@ -163,5 +163,53 @@ class SetupTest {
         fun appMsg(open: Boolean) = evaluate(on, gpu.copy(ping = true, appOpen = open)).first { it.id == StepId.TEST }.msg.args.first()
         assertEquals(Msg(R.string.app_open_ok), appMsg(true))
         assertEquals(Msg(R.string.app_open_fail), appMsg(false))
+    }
+
+    @Test fun `the NPU test is never killed and a hang is reported`() {
+        val ping = File(assets, "odinnpu.sh").readText().substringAfter("ping)").substringBefore(";;")
+        assertFalse(ping.contains("kill"))
+        assertTrue(ping.contains("ping=hung"))
+        val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running")
+        val hung = pingHint("ping=hung", mapOf("ping" to "hung"), on)
+        assertEquals(R.string.hint_hung, hung)
+        val test = evaluate(on, gpu.copy(ping = false, pingHint = hung)).first { it.id == StepId.TEST }
+        assertEquals(Msg(R.string.test_fail, listOf(Msg(R.string.hint_hung))), test.msg)
+        val left = evaluate(Status(on.v + ("ping_running" to "yes")), gpu).first { it.id == StepId.TEST }
+        assertEquals(StepState.FAILED, left.state)
+    }
+
+    @Test fun `known test failures get one sentence`() {
+        val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running")
+        assertEquals(R.string.hint_skel, pingHint("open failed 0x80000406", mapOf("ping_rc" to "1", "ping_err" to "0x80000406"), on))
+        assertEquals(R.string.hint_namespace, pingHint("is not accessible for the namespace", mapOf("ping_rc" to "2"), on))
+        assertEquals(R.string.hint_gate, pingHint("", mapOf("ping_rc" to "1"), rooted("cdsp" to "running", "gate" to "closed")))
+        assertEquals(R.string.hint_cdsp_down, pingHint("", mapOf("ping_rc" to "1"), rooted("cdsp" to "crashed")))
+        assertEquals(R.string.empty, pingHint("something new", mapOf("ping_rc" to "1"), on))
+    }
+
+    @Test fun `a crashed or stopped CDSP with the module loaded offers the experimental restart`() {
+        for (state in listOf("crashed", "offline")) {
+            val s = rooted("ko_loaded" to "yes", "cdsp" to state)
+            assertTrue(s.canRestart)
+            assertEquals(Msg(R.string.load_restart, listOf(state)), evaluate(s, gpu).first { it.id == StepId.LOAD }.msg)
+        }
+        assertFalse(rooted("ko_loaded" to "no", "cdsp" to "offline").canRestart)
+        assertFalse(rooted("ko_loaded" to "yes", "cdsp" to "running").canRestart)
+        val restart = File(assets, "odinnpu.sh").readText().substringAfter("restart)").substringBefore(";;\n")
+        assertTrue(restart.contains("recover"))
+    }
+
+    @Test fun `diagnostics are read from the status output`() {
+        val s = rooted("gate" to "open", "dmesg_up" to "yes", "dmesg_rpmsg" to "no", "rp_recovery" to "disabled", "mem_avail_mb" to "5120")
+        assertEquals("open", s.gate)
+        assertTrue(s.dmesgUp)
+        assertFalse(s.dmesgRpmsg)
+        assertEquals("disabled", s.recovery)
+        assertEquals(5120, s.memAvailMb)
+        assertEquals("unknown", rooted().gate)
+        val status = File(assets, "odinnpu.sh").readText().substringAfter("status)").substringBefore(";;")
+        for (key in listOf("gate", "dmesg_up", "dmesg_rpmsg", "dmesg_crash", "rp_recovery", "rp_firmware", "mem_avail_mb", "ping_running")) {
+            assertTrue(key, status.contains("echo \"$key="))
+        }
     }
 }

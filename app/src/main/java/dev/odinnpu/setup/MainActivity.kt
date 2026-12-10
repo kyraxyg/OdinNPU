@@ -116,6 +116,7 @@ private fun Screen(ui: UiState, vm: MainViewModel) {
             if (ui.status.modVersion.isNotEmpty() && !ui.status.modRemove) {
                 FocusButton(stringResource(R.string.uninstall), enabled = !ui.busy) { vm.askUninstall() }
             }
+            if (ui.status.rooted) Diagnostics(ui.status)
             if (ui.log.isNotBlank()) {
                 Text(
                     ui.log,
@@ -142,6 +143,7 @@ private fun Screen(ui: UiState, vm: MainViewModel) {
             Ask.UNINSTALL -> Triple(R.string.ask_uninstall_title, R.string.ask_uninstall_body, R.string.uninstall)
             Ask.REENABLE -> Triple(R.string.ask_reenable_title, R.string.ask_reenable_body, R.string.ask_reenable_confirm)
             Ask.QNN -> Triple(R.string.ask_qnn_title, R.string.ask_qnn_body, R.string.qnn_pick)
+            Ask.RESTART -> Triple(R.string.ask_restart_title, R.string.ask_restart_body, R.string.ask_restart_confirm)
         }
         val confirmFocus = remember { FocusRequester() }
         AlertDialog(
@@ -166,6 +168,32 @@ private fun Summary(s: Status) {
         Box(Modifier.size(12.dp).background(color, CircleShape))
         Spacer(Modifier.width(8.dp))
         Text(text, fontSize = 18.sp, color = color, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Read-only: what the kernel log and sysfs say about the CDSP. Nothing here changes the device. */
+@Composable
+private fun Diagnostics(s: Status) {
+    fun yesNo(b: Boolean) = if (b) R.string.diag_yes else R.string.diag_no
+    val gate = when (s.gate) {
+        "open" -> R.string.gate_open
+        "closed" -> R.string.gate_closed
+        else -> R.string.gate_unknown
+    }
+    val lines = buildList {
+        add(stringResource(R.string.diag_gate, stringResource(gate)) to (if (s.gate == "closed") Bad else Muted))
+        add(stringResource(R.string.diag_up, stringResource(yesNo(s.dmesgUp)), stringResource(yesNo(s.dmesgRpmsg))) to Muted)
+        if (s.dmesgCrash) add(stringResource(R.string.diag_crash) to Warn)
+        if (s.recovery.isNotEmpty()) add(stringResource(R.string.diag_recovery, s.recovery) to Muted)
+        if (s.firmware.isNotEmpty()) add(stringResource(R.string.diag_firmware, s.firmware) to (if (s.firmware.startsWith("cdsp")) Muted else Warn))
+        s.memAvailMb?.let { add(stringResource(R.string.diag_mem, it) to (if (it < 2048) Warn else Muted)) }
+    }
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(stringResource(R.string.diag_title), fontWeight = FontWeight.SemiBold)
+        for ((text, color) in lines) Text(text, fontSize = 12.sp, color = color)
     }
 }
 

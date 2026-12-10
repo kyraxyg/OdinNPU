@@ -12,12 +12,22 @@ QNN_UPD=/data/adb/modules_update/qnn_sm8750_accel
 QNN_SHA=213047518b39ab76f89cdd89368b701ad0c13a1d16bbc3603e0b97b570584262
 TMP=/data/local/tmp/odinnpu
 
-cdsp_state() {
+rp_dir() { # the CDSP's remoteproc folder, found by name (the number changes between boots)
   for r in /sys/class/remoteproc/remoteproc*; do
-    if [ "$(cat "$r/name" 2>/dev/null)" = "32300000.remoteproc-cdsp" ]; then cat "$r/state"; return; fi
+    if [ "$(cat "$r/name" 2>/dev/null)" = "32300000.remoteproc-cdsp" ]; then echo "$r"; return; fi
   done
-  echo absent
 }
+cdsp_state() { r=$(rp_dir); if [ -n "$r" ]; then cat "$r/state"; else echo absent; fi; }
+gate() { # some kernels refuse CDSP sessions on a "part defective" fuse bit; the driver logs its decision
+  g=$(echo "$1" | grep -i -E 'cdsp_status|cdsp available|defective' | tail -n 1)
+  case "$g" in
+    "") echo unknown ;;
+    *[Dd]efective*|*"status : 0"*|*"status: 0"*) echo closed ;;
+    *"status : 1"*|*"status: 1"*) echo open ;;
+    *) echo unknown ;;
+  esac
+}
+has() { if echo "$1" | grep -q -i -E "$2"; then echo yes; else echo no; fi; }
 yn() { if "$@"; then echo yes; else echo no; fi; }
 root_manager() {
   if command -v magisk >/dev/null 2>&1; then echo "magisk $(magisk -v 2>/dev/null) ($(magisk -V 2>/dev/null))"
@@ -80,6 +90,18 @@ status)
   echo "qnn_mod=$(yn [ -f $QNN_UPD/module.prop ] || { [ -f $QNN/module.prop ] && [ ! -f $QNN/remove ]; })"
   echo "qnn_pending=$(yn [ -f $QNN_UPD/module.prop ])"
   echo "qnn_lib=$(yn [ -f /vendor/lib64/libQnnHtp.so ])"
+  # read-only diagnostics
+  r=$(rp_dir)
+  echo "rp_recovery=$([ -n "$r" ] && cat "$r/recovery" 2>/dev/null)"
+  echo "rp_firmware=$([ -n "$r" ] && cat "$r/firmware" 2>/dev/null)"
+  d=$(dmesg 2>/dev/null | grep -i -E 'cdsp|32300000|fastrpc|adsprpc')
+  echo "gate=$(gate "$d")"
+  echo "gate_line=$(echo "$d" | grep -i -E 'cdsp_status|cdsp available|defective' | tail -n 1 | sed 's/^\[[^]]*\] *//')"
+  echo "dmesg_up=$(has "$d" '(32300000|cdsp).*is now up')"
+  echo "dmesg_rpmsg=$(has "$d" 'rpmsg channel for cdsp')"
+  echo "dmesg_crash=$(has "$d" '(32300000|cdsp).*(crash|fatal|watchdog)')"
+  echo "mem_avail_mb=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)"
+  echo "ping_running=$(pidof npu_ping >/dev/null && echo yes || echo no)"
   ;;
 cleanup) # earlier manual installs that would load the module a second time or duplicate the skel
   rm -f /data/adb/service.d/enable-cdsp.sh
@@ -114,8 +136,30 @@ access) # opens the NPU to apps until the next restart
 ping) # $2 = npu_ping binary. Asks the NPU to load and run a stock code module.
   # Run from /data/local/tmp: the linker lets programs there load vendor libraries (libcdsprpc.so);
   # from an app's own folder it refuses them.
+  # Never killed: a killed NPU session leaks and every later one hangs until a restart.
+  if pidof npu_ping >/dev/null; then echo ping=busy; exit 1; fi
   mkdir -p $TMP && cp "$2" $TMP/npu_ping && chmod 755 $TMP/npu_ping
-  $TMP/npu_ping; echo "ping_rc=$?"
+  rm -f $TMP/ping.out $TMP/ping.rc
+  ( $TMP/npu_ping > $TMP/ping.out 2>&1; echo $? > $TMP/ping.rc ) </dev/null >/dev/null 2>&1 &
+  i=0; while [ $i -lt 60 ] && [ ! -s $TMP/ping.rc ]; do sleep 1; i=$((i+1)); done
+  tail -n 20 $TMP/ping.out 2>/dev/null
+  if [ ! -s $TMP/ping.rc ]; then echo ping=hung; exit 1; fi
+  echo "ping_rc=$(cat $TMP/ping.rc)"
+  code=$(grep -o -i -E '0x8[0-9a-f]{7}' $TMP/ping.out | tail -n 1)
+  [ -n "$code" ] && echo "ping_err=$code"
+  ;;
+restart) # experimental: starts a stopped or crashed CDSP again, without a device restart
+  r=$(rp_dir); [ -n "$r" ] || { echo restart=absent; exit 1; }
+  st=$(cat "$r/state")
+  case "$st" in
+    running) echo restart=already; exit 0 ;;
+    crashed) echo recover > "$r/recovery" 2>/dev/null || echo start > "$r/state" 2>/dev/null ;;
+    offline) echo start > "$r/state" 2>/dev/null ;;
+    *) echo restart=state; echo "state=$st"; exit 1 ;;
+  esac
+  i=0; while [ $i -lt 30 ] && [ "$(cdsp_state)" != running ]; do sleep 1; i=$((i+1)); done
+  st=$(cdsp_state)
+  [ "$st" = running ] && echo restart=ok || { echo restart=failed; echo "state=$st"; exit 1; }
   ;;
 install) # $2 = module zip
   install_zip "$2"; rc=$?
@@ -137,5 +181,5 @@ uninstall)
   echo uninstall=ok
   ;;
 reboot) svc power reboot 2>/dev/null || reboot ;;
-*) echo "usage: odinnpu.sh status|cleanup|load KO|access|ping BIN|install ZIP|qnn ZIP|qnn_remove|enable|uninstall|reboot"; exit 2 ;;
+*) echo "usage: odinnpu.sh status|cleanup|load KO|access|ping BIN|restart|install ZIP|qnn ZIP|qnn_remove|enable|uninstall|reboot"; exit 2 ;;
 esac

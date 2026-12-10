@@ -45,7 +45,7 @@
 
     <string name="test_ready">Asks the NPU to load and run a stock code module.</string>
     <string name="test_ok">The NPU ran a code module. %1$s</string>
-    <string name="test_fail">The NPU did not run the test module. See the log.</string>
+    <string name="test_fail">The NPU did not run the test module. %1$s</string>
 
     <string name="install_ready">Installs the odinnpu module.</string>
     <string name="install_replace">Replaces the installed odinnpu %1$s.</string>
@@ -76,7 +76,7 @@
     <string name="opt_spoof_hint">For apps that only know the Snapdragon 8 Elite by that name. Changes what every app sees.</string>
 
     <string name="ask_load_title">Load the kernel module?</string>
-    <string name="ask_load_body">This loads a small kernel module that turns the NPU on until the next restart. If the firmware refuses it, the device restarts; nothing is kept until the boot module is installed.</string>
+    <string name="ask_load_body">This loads a small kernel module that turns the NPU on until the next restart. If it fails, the phone may restart by itself (the driver does this on purpose); nothing is kept until the boot module is installed.</string>
     <string name="ask_load_confirm">Load</string>
     <string name="ask_reboot_title">Restart now?</string>
     <string name="ask_reboot_body">Save anything open first.</string>
@@ -99,4 +99,26 @@
     <string name="skel_qnn">The QNN package provides the skel.</string>
     <string name="ask_qnn_title">Install the QNN 2.50 package?</string>
     <string name="ask_qnn_body">Pick qnn_sm8750_accel.zip from Downloads. It is a third-party Magisk module with Qualcomm\'s files; only the exact file from Nexagon-sm8750 is accepted.</string>
+    <string name="load_restart">The module is loaded but the NPU is %1$s. Try restarting the CDSP (experimental), or restart the device.</string>
+    <string name="hint_hung">The test is still running after 60 s, so the NPU session may be stuck. It was not killed, because a killed session blocks every later one. Restart the device, then try again.</string>
+    <string name="hint_gate">The FastRPC driver logged that it refuses CDSP sessions on this device (fuse gate). This app does not patch the driver.</string>
+    <string name="hint_namespace">The Android linker did not let the test load libcdsprpc.so.</string>
+    <string name="hint_skel">0x80000406: the NPU could not find the code module (skel) file. It does not mean the NPU is locked.</string>
+    <string name="hint_permission">Permission denied: run Open the NPU to apps again.</string>
+    <string name="hint_cdsp_down">The NPU is not running any more.</string>
+    <string name="ask_restart_title">Restart the CDSP? (experimental)</string>
+    <string name="ask_restart_body">Asks the kernel to start the stopped or crashed NPU again, without a device restart. Not yet tried on the Odin 3. If it does not come back, restart the device.</string>
+    <string name="ask_restart_confirm">Restart CDSP</string>
+    <string name="diag_title">Diagnostics (read only)</string>
+    <string name="diag_gate">FastRPC fuse gate: %1$s</string>
+    <string name="gate_open">open</string>
+    <string name="gate_closed">closed, the driver refuses CDSP sessions</string>
+    <string name="gate_unknown">not in the kernel log (this device may not have it)</string>
+    <string name="diag_up">Kernel log: CDSP up %1$s · rpmsg channel %2$s</string>
+    <string name="diag_crash">Kernel log mentions a CDSP crash</string>
+    <string name="diag_recovery">CDSP recovery: %1$s</string>
+    <string name="diag_firmware">CDSP firmware: %1$s</string>
+    <string name="diag_mem">Available memory: %1$d MB</string>
+    <string name="diag_yes">yes</string>
+    <string name="diag_no">no</string>
 </resources>
