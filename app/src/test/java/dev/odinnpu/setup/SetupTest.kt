@@ -1,0 +1,133 @@
+package dev.odinnpu.setup
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipInputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SetupTest {
+    private val assets = File("src/main/assets/odinnpu")
+
+    private fun rooted(vararg extra: Pair<String, String>) = Status(
+        mapOf(
+            "uid" to "0", "model" to "Odin3 Max", "soc" to "CQ8725S", "kernel" to Payload.KERNEL,
+            "dt_node" to "yes", "cdsp" to "offline", "ko_loaded" to "no", "fastrpc" to "missing",
+            "cdsprpcd" to "stopped", "old_script" to "no", "old_skel_mod" to "no",
+        ) + extra,
+    )
+
+    private fun List<StepView>.state(id: StepId) = first { it.id == id }.state
+
+    private val gpu = Session(rootAsked = true, gpu = "Adreno (TM) 830 · OpenGL ES 3.2")
+
+    @Test fun `module checksum and kernel agree in the app, the helper and the boot module`() {
+        val ko = File(assets, "module/enable_cdsp_own.ko").readBytes()
+        assertEquals(Payload.KO_SHA256, sha256(ko))
+        for (script in listOf("odinnpu.sh", "module/npu-on.sh")) {
+            val text = File(assets, script).readText()
+            assertTrue(script, text.contains("KO_SHA=${Payload.KO_SHA256}"))
+            assertTrue(script, text.contains("KERNEL=${Payload.KERNEL}"))
+        }
+        assertTrue(File(assets, "module/customize.sh").readText().contains("KERNEL=${Payload.KERNEL}"))
+        assertTrue(File(assets, "module/module.prop").readText().contains("version=${Payload.MODULE_VERSION}\n"))
+    }
+
+    @Test fun `parses key value lines and ignores the rest`() {
+        val v = parseValues("Magisk noise\nfastrpc=666 root:system\nmod_log=2026-12-09 NPU ON (x=1)\n=bad\nload=ok\n")
+        assertEquals("666 root:system", v["fastrpc"])
+        assertEquals("2026-12-09 NPU ON (x=1)", v["mod_log"])
+        assertEquals("ok", v["load"])
+        assertEquals(3, v.size)
+    }
+
+    @Test fun `zip holds the module files and only the chosen options`() {
+        val files = mapOf("module.prop" to "id=odinnpu".toByteArray(), "META-INF/com/google/android/update-binary" to ByteArray(1))
+        fun names(skel: Boolean, spoof: Boolean): Set<String> {
+            val out = ByteArrayOutputStream()
+            ModuleZip.build(files, skel, spoof, out)
+            val zip = ZipInputStream(ByteArrayInputStream(out.toByteArray()))
+            return generateSequence { zip.nextEntry?.name }.toSet()
+        }
+        assertEquals(files.keys + ModuleZip.OPT_SKEL, names(skel = true, spoof = false))
+        assertEquals(files.keys + ModuleZip.OPT_SPOOF, names(skel = false, spoof = true))
+    }
+
+    @Test fun `wrong kernel blocks everything after it`() {
+        val steps = evaluate(rooted("kernel" to "6.6.99-android15"), gpu)
+        assertEquals(StepState.BLOCKED, steps.state(StepId.DEVICE))
+        assertEquals(StepState.WAITING, steps.state(StepId.LOAD))
+        assertEquals(StepState.WAITING, steps.state(StepId.INSTALL))
+    }
+
+    @Test fun `unknown chip is blocked even with the right kernel`() {
+        assertEquals(StepState.BLOCKED, evaluate(rooted("soc" to "SM8650"), gpu).state(StepId.DEVICE))
+    }
+
+    @Test fun `on a fresh rooted device the NPU is turned on before anything is installed`() {
+        val steps = evaluate(rooted(), gpu)
+        assertEquals(StepState.DONE, steps.state(StepId.DEVICE))
+        assertEquals(StepState.ACTION, steps.state(StepId.LOAD))
+        assertEquals(StepState.WAITING, steps.state(StepId.ACCESS))
+        assertEquals(StepState.WAITING, steps.state(StepId.INSTALL))
+    }
+
+    @Test fun `earlier manual installs are cleaned up before loading`() {
+        val steps = evaluate(rooted("old_script" to "yes"), gpu)
+        assertEquals(StepState.ACTION, steps.state(StepId.CLEANUP))
+        assertEquals(StepState.WAITING, steps.state(StepId.LOAD))
+    }
+
+    @Test fun `module already loaded but NPU off asks for a restart instead of loading again`() {
+        val steps = evaluate(rooted("ko_loaded" to "yes"), gpu)
+        assertEquals(StepState.FAILED, steps.state(StepId.LOAD))
+        assertTrue(steps.first { it.id == StepId.LOAD }.runnable)
+    }
+
+    @Test fun `install waits for a passing NPU test`() {
+        val on = rooted("cdsp" to "running", "ko_loaded" to "yes", "fastrpc" to "666 root:system", "cdsprpcd" to "running")
+        assertEquals(StepState.WAITING, evaluate(on, gpu).state(StepId.INSTALL))
+        val tested = evaluate(on, gpu.copy(ping = true))
+        assertEquals(StepState.ACTION, tested.state(StepId.INSTALL))
+        assertEquals(StepState.WAITING, tested.state(StepId.REBOOT))
+    }
+
+    @Test fun `installed module waits for a restart, then shows done`() {
+        val on = rooted("cdsp" to "running", "ko_loaded" to "yes", "fastrpc" to "666 root:system", "cdsprpcd" to "running")
+        val pending = Status(on.v + ("mod_pending" to "yes"))
+        assertEquals(StepState.ACTION, evaluate(pending, gpu.copy(ping = true)).state(StepId.REBOOT))
+        val booted = Status(on.v + mapOf("mod_ver" to Payload.MODULE_VERSION, "mod_log" to "2026-12-10 NPU ON (fastrpc-cdsp crw-rw-rw-)"))
+        val steps = evaluate(booted, gpu)
+        assertEquals(StepState.DONE, steps.state(StepId.INSTALL))
+        assertEquals(StepState.DONE, steps.state(StepId.REBOOT))
+    }
+
+    @Test fun `older odinnpu module is offered for replacement`() {
+        val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running", "mod_ver" to "v1.0.0")
+        assertEquals(StepState.ACTION, evaluate(on, gpu.copy(ping = true)).state(StepId.INSTALL))
+    }
+
+    @Test fun `crash guard shows as a failure, not as installed`() {
+        val s = rooted("mod_ver" to Payload.MODULE_VERSION, "mod_disabled" to "yes", "mod_log" to "x last attempt did not finish -> module switched off")
+        val steps = evaluate(s, gpu)
+        assertTrue(s.crashGuardTripped)
+        assertEquals(StepState.FAILED, steps.state(StepId.INSTALL))
+        assertFalse(s.moduleCurrent)
+    }
+
+    @Test fun `a GPU other than Adreno 830 only warns`() {
+        val steps = evaluate(rooted(), gpu.copy(gpu = "Mali-G720"))
+        assertEquals(StepState.WARN, steps.state(StepId.GPU))
+        assertEquals(StepState.ACTION, steps.state(StepId.LOAD))
+    }
+
+    @Test fun `without root only root is asked and nothing else runs`() {
+        val steps = evaluate(Status(mapOf("soc" to "CQ8725S", "kernel" to Payload.KERNEL, "model" to "Odin3")), Session())
+        assertEquals(StepState.ACTION, steps.state(StepId.ROOT))
+        assertEquals(StepState.WAITING, steps.state(StepId.DEVICE))
+        assertEquals(StepState.WAITING, steps.state(StepId.LOAD))
+    }
+}

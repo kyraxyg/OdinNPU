@@ -1,0 +1,5 @@
+allow untrusted_app fastrpc_device chr_file { read write open ioctl getattr map }
+allow untrusted_app vendor_xdsp_device chr_file { read write open ioctl getattr map }
+allow untrusted_app dmabuf_system_heap_device chr_file { read write open ioctl getattr map }
+allow untrusted_app adsprpcd_file dir { read open search getattr }
+allow untrusted_app adsprpcd_file file { read open getattr map execute }

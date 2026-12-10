@@ -1,0 +1,6 @@
+id=odinnpu
+name=Odin NPU (Hexagon CDSP on)
+version=v2.0.0
+versionCode=200
+author=The412Banner, yantalibal-null; packaged by the Odin NPU app
+description=Turns on the Hexagon NPU (CDSP) of the AYN Odin 3 at every boot. Skips other chips and kernels. Switches itself off if a boot attempt crashed. Log: npu.log in this module's folder.

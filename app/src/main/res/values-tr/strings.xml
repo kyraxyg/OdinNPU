@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waiting">Önceki adımlar bekleniyor</string>
+    <string name="needs_root">Root gerekli</string>
+
+    <string name="step_device">Cihaz ve kernel</string>
+    <string name="step_gpu">GPU</string>
+    <string name="step_root">Root erişimi</string>
+    <string name="step_cleanup">Önceki elle kurulumlar</string>
+    <string name="step_payload">Kernel modülü dosyası</string>
+    <string name="step_load">NPU\'yu aç</string>
+    <string name="step_access">NPU\'yu uygulamalara aç</string>
+    <string name="step_test">NPU testi</string>
+    <string name="step_install">Her açılışta aç</string>
+    <string name="step_reboot">Yeniden başlat ve kontrol et</string>
+
+    <string name="device_ok">%1$s · %2$s · kernel %3$s</string>
+    <string name="device_partial">%1$s · %2$s · kernel %3$s. CDSP düğümü root verilince kontrol edilir.</string>
+    <string name="device_bad_chip">%1$s çipi desteklenmiyor. Yalnızca AYN Odin 3 (CQ8725S) için.</string>
+    <string name="device_bad_kernel">%1$s kerneli desteklenmiyor; modül %2$s için derlendi. Yazılım güncellemesi kerneli değiştirir.</string>
+    <string name="device_no_node">Bu yazılımın device tree\'sinde CDSP düğümü yok.</string>
+    <string name="gpu_reading">Okunuyor…</string>
+    <string name="gpu_unexpected">%1$s. Adreno 830 bekleniyordu; NPU adımları buna bağlı değil.</string>
+
+    <string name="root_ask">Root yöneticin sorunca izin ver.</string>
+    <string name="root_ok">%1$s · SELinux %2$s</string>
+    <string name="root_denied">Root izni yok. Magisk, KernelSU ya da APatch\'te Odin NPU\'ya izin verip tekrar dene.</string>
+
+    <string name="cleanup_none">Bulunmadı</string>
+    <string name="cleanup_found">%1$s bulundu. Modülü iki kez yüklerler; kaldırılırlar.</string>
+
+    <string name="payload_ok">Uygulamanın içinde, kontrol değeri doğru (%1$s…)</string>
+    <string name="payload_bad">Uygulamadaki modül dosyası bozuk. Uygulamayı yeniden kur.</string>
+
+    <string name="load_on">NPU çalışıyor</string>
+    <string name="load_off">NPU durumu: %1$s</string>
+    <string name="load_stuck">Modül yüklü ama NPU %1$s. Cihazı yeniden başlatıp tekrar dene.</string>
+    <string name="load_interrupted">Son deneme bitmedi, cihaz yeniden başlamış olabilir. Kontrol ettikten sonra tekrar dene.</string>
+
+    <string name="access_ok">FastRPC açık, cdsprpcd çalışıyor</string>
+    <string name="access_closed">fastrpc-cdsp %1$s, cdsprpcd %2$s</string>
+
+    <string name="test_ready">NPU\'dan hazır bir kod modülünü yükleyip çalıştırmasını ister.</string>
+    <string name="test_ok">NPU bir kod modülü çalıştırdı. %1$s</string>
+    <string name="test_fail">NPU test modülünü çalıştıramadı. Kayda bak.</string>
+    <string name="app_ping_ok">Uygulamalar da kullanabiliyor.</string>
+    <string name="app_ping_fail">Uygulama olarak çalıştırınca test başarısız; uygulamalar için önce yeniden başlatmak gerekebilir.</string>
+
+    <string name="install_ready">odinnpu modülünü kurar.</string>
+    <string name="install_replace">Kurulu odinnpu %1$s yerine geçer.</string>
+    <string name="install_ok">Kurulu. %1$s</string>
+    <string name="install_guard">Modül, yüklemesi bitmeyen bir açılıştan sonra kendini kapattı.</string>
+    <string name="skel_present">QNN skel /vendor/dsp/cdsp içinde.</string>
+    <string name="skel_absent">/vendor/dsp/cdsp içinde QNN skel yok.</string>
+
+    <string name="reboot_needed">Modülün NPU\'yu kendisi açması için yeniden başlat.</string>
+    <string name="reboot_ok">Modül NPU\'yu açılışta açtı</string>
+    <string name="reboot_off">Modül açılışta çalıştı ama NPU %1$s. Kayda bak.</string>
+
+    <string name="npu_on">NPU açık</string>
+    <string name="npu_off">NPU kapalı (%1$s)</string>
+    <string name="npu_unknown">NPU durumu bilinmiyor</string>
+
+    <string name="run_all">Tüm adımları yap</string>
+    <string name="refresh">Yenile</string>
+    <string name="reboot">Yeniden başlat</string>
+    <string name="uninstall">Modülü kaldır</string>
+    <string name="do_step">Yap</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="cancel">İptal</string>
+
+    <string name="opt_skel">Uygulamalar için QNN kütüphanesi</string>
+    <string name="opt_skel_hint">Yazılımın kendi libQnnHtpV79Skel.so dosyasını /vendor/dsp/cdsp\'ye ekler. Bu dosyayı kendisi getirmeyen uygulamalar için gerekli.</string>
+    <string name="opt_spoof">Çipi SM8750 olarak göster</string>
+    <string name="opt_spoof_hint">Snapdragon 8 Elite\'i yalnızca bu adla tanıyan uygulamalar için. Bütün uygulamaların gördüğünü değiştirir.</string>
+
+    <string name="ask_load_title">Kernel modülü yüklensin mi?</string>
+    <string name="ask_load_body">NPU\'yu bir sonraki yeniden başlatmaya kadar açan küçük bir kernel modülü yüklenir. Yazılım reddederse cihaz yeniden başlar; açılış modülü kurulana kadar hiçbir şey kalıcı değildir.</string>
+    <string name="ask_load_confirm">Yükle</string>
+    <string name="ask_reboot_title">Şimdi yeniden başlatılsın mı?</string>
+    <string name="ask_reboot_body">Önce açık olanları kaydet.</string>
+    <string name="ask_uninstall_title">Modül kaldırılsın mı?</string>
+    <string name="ask_uninstall_body">Bir sonraki yeniden başlatmadan sonra NPU kapalı kalır.</string>
+    <string name="ask_reenable_title">Modül yeniden açılsın mı?</string>
+    <string name="ask_reenable_body">Bitmeyen bir açılıştan sonra kendini kapattı. Yine olursa modülü kaldır.</string>
+    <string name="ask_reenable_confirm">Aç</string>
+</resources>

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Odin NPU</string>
+    <string name="empty" translatable="false"></string>
+    <string name="plain" translatable="false">%1$s</string>
+    <string name="waiting">Waiting for the steps above</string>
+    <string name="needs_root">Needs root</string>
+
+    <string name="step_device">Device and kernel</string>
+    <string name="step_gpu">GPU</string>
+    <string name="step_root">Root access</string>
+    <string name="step_cleanup">Earlier manual installs</string>
+    <string name="step_payload">Kernel module file</string>
+    <string name="step_load">Turn on the NPU</string>
+    <string name="step_access">Open the NPU to apps</string>
+    <string name="step_test">NPU test</string>
+    <string name="step_install">Turn on at every boot</string>
+    <string name="step_reboot">Restart and check</string>
+
+    <string name="device_ok">%1$s · %2$s · kernel %3$s</string>
+    <string name="device_partial">%1$s · %2$s · kernel %3$s. The CDSP node is checked once root is granted.</string>
+    <string name="device_bad_chip">Chip %1$s is not supported. This only works on the AYN Odin 3 (CQ8725S).</string>
+    <string name="device_bad_kernel">Kernel %1$s is not supported; the module is built for %2$s. A firmware update changes the kernel.</string>
+    <string name="device_no_node">This firmware has no CDSP node in its device tree.</string>
+    <string name="gpu_reading">Reading…</string>
+    <string name="gpu_unexpected">%1$s. Expected Adreno 830; the NPU steps don\'t depend on it.</string>
+
+    <string name="root_ask">Grant root when your root manager asks.</string>
+    <string name="root_ok">%1$s · SELinux %2$s</string>
+    <string name="root_denied">No root access. Allow Odin NPU in Magisk, KernelSU or APatch, then try again.</string>
+
+    <string name="cleanup_none">None found</string>
+    <string name="cleanup_found">Found %1$s. They would load the module twice; they are removed.</string>
+
+    <string name="payload_ok">Built in, checksum OK (%1$s…)</string>
+    <string name="payload_bad">The built-in module file is damaged. Reinstall the app.</string>
+
+    <string name="load_on">The NPU is running</string>
+    <string name="load_off">NPU state: %1$s</string>
+    <string name="load_stuck">The module is loaded but the NPU is %1$s. Restart the device and try again.</string>
+    <string name="load_interrupted">The last attempt did not finish, maybe the device restarted. Try again only once you have checked it.</string>
+
+    <string name="access_ok">FastRPC open, cdsprpcd running</string>
+    <string name="access_closed">fastrpc-cdsp %1$s, cdsprpcd %2$s</string>
+
+    <string name="test_ready">Asks the NPU to load and run a stock code module.</string>
+    <string name="test_ok">The NPU ran a code module. %1$s</string>
+    <string name="test_fail">The NPU did not run the test module. See the log.</string>
+    <string name="app_ping_ok">Apps can use it too.</string>
+    <string name="app_ping_fail">Run as an app, the test failed; apps may need the restart first.</string>
+
+    <string name="install_ready">Installs the odinnpu module.</string>
+    <string name="install_replace">Replaces the installed odinnpu %1$s.</string>
+    <string name="install_ok">Installed. %1$s</string>
+    <string name="install_guard">The module switched itself off after a boot that didn\'t finish loading.</string>
+    <string name="skel_present">QNN skel in /vendor/dsp/cdsp.</string>
+    <string name="skel_absent">No QNN skel in /vendor/dsp/cdsp.</string>
+
+    <string name="reboot_needed">Restart so the module turns the NPU on by itself.</string>
+    <string name="reboot_ok">The module turned the NPU on at boot</string>
+    <string name="reboot_off">The module ran at boot but the NPU is %1$s. See the log.</string>
+
+    <string name="npu_on">NPU on</string>
+    <string name="npu_off">NPU off (%1$s)</string>
+    <string name="npu_unknown">NPU state unknown</string>
+
+    <string name="run_all">Run all steps</string>
+    <string name="refresh">Refresh</string>
+    <string name="reboot">Restart</string>
+    <string name="uninstall">Uninstall module</string>
+    <string name="do_step">Run</string>
+    <string name="retry">Try again</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="opt_skel">QNN library for apps</string>
+    <string name="opt_skel_hint">Adds the firmware\'s own libQnnHtpV79Skel.so to /vendor/dsp/cdsp. Needed by apps that don\'t ship it.</string>
+    <string name="opt_spoof">Report chip as SM8750</string>
+    <string name="opt_spoof_hint">For apps that only know the Snapdragon 8 Elite by that name. Changes what every app sees.</string>
+
+    <string name="ask_load_title">Load the kernel module?</string>
+    <string name="ask_load_body">This loads a small kernel module that turns the NPU on until the next restart. If the firmware refuses it, the device restarts; nothing is kept until the boot module is installed.</string>
+    <string name="ask_load_confirm">Load</string>
+    <string name="ask_reboot_title">Restart now?</string>
+    <string name="ask_reboot_body">Save anything open first.</string>
+    <string name="ask_uninstall_title">Uninstall the module?</string>
+    <string name="ask_uninstall_body">The NPU stays off after the next restart.</string>
+    <string name="ask_reenable_title">Switch the module on again?</string>
+    <string name="ask_reenable_body">It switched itself off after a boot that didn\'t finish. If that happens again, uninstall it.</string>
+    <string name="ask_reenable_confirm">Switch on</string>
+</resources>
