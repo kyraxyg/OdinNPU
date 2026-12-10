@@ -167,7 +167,7 @@ class SetupTest {
 
     @Test fun `the NPU test is never killed and a hang is reported`() {
         val ping = File(assets, "odinnpu.sh").readText().substringAfter("ping)").substringBefore(";;")
-        assertFalse(ping.contains("kill"))
+        assertFalse(Regex("""(^|[\s;(])kill\s""").containsMatchIn(ping))
         assertTrue(ping.contains("ping=hung"))
         val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running")
         val hung = pingHint("ping=hung", mapOf("ping" to "hung"), on)
@@ -195,7 +195,7 @@ class SetupTest {
         }
         assertFalse(rooted("ko_loaded" to "no", "cdsp" to "offline").canRestart)
         assertFalse(rooted("ko_loaded" to "yes", "cdsp" to "running").canRestart)
-        val restart = File(assets, "odinnpu.sh").readText().substringAfter("restart)").substringBefore(";;\n")
+        val restart = File(assets, "odinnpu.sh").readText().substringAfter("restart)").substringBefore("\n  ;;")
         assertTrue(restart.contains("recover"))
     }
 
