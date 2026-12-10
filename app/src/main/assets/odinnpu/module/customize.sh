@@ -9,8 +9,11 @@ case "$SOC" in CQ8725S|SM8750) ;; *) abort "! Unsupported chip: $SOC" ;; esac
 # The stock firmware keeps it only in /vendor/etc/ASR_binary/Whisper.
 SKEL_SRC=/vendor/etc/ASR_binary/Whisper/libQnnHtpV79Skel.so
 SKEL_DIR=$MODPATH/system/vendor/dsp/cdsp
+QNN_MOD=/data/adb/modules/qnn_sm8750_accel
 if [ -f "$MODPATH/opt_skel" ]; then
-  if [ -f "$SKEL_SRC" ]; then
+  if [ -f /data/adb/modules_update/qnn_sm8750_accel/module.prop ] || { [ -f $QNN_MOD/module.prop ] && [ ! -f $QNN_MOD/remove ]; }; then
+    ui_print "- QNN 2.50 package installed: its own skel is used"
+  elif [ -f "$SKEL_SRC" ]; then
     mkdir -p "$SKEL_DIR"
     cp -f "$SKEL_SRC" "$SKEL_DIR/libQnnHtpV79Skel.so"
     ui_print "- QNN skel added to /vendor/dsp/cdsp"

@@ -130,4 +130,38 @@ class SetupTest {
         assertEquals(StepState.WAITING, steps.state(StepId.DEVICE))
         assertEquals(StepState.WAITING, steps.state(StepId.LOAD))
     }
+
+    @Test fun `the NPU test runs from data local tmp, where the linker allows vendor libraries`() {
+        val helper = File(assets, "odinnpu.sh").readText()
+        val ping = helper.substringAfter("ping)").substringBefore(";;")
+        assertTrue(ping.contains("cp \"\$2\" \$TMP/npu_ping"))
+        assertTrue(ping.contains("\$TMP/npu_ping; echo"))
+        assertTrue(helper.contains("TMP=/data/local/tmp/"))
+    }
+
+    @Test fun `QNN package checksum agrees in the app and the helper`() {
+        assertTrue(File(assets, "odinnpu.sh").readText().contains("QNN_SHA=${Payload.QNN_SHA256}"))
+    }
+
+    @Test fun `the QNN package is optional and never blocks the boot module`() {
+        val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running")
+        val steps = evaluate(on, gpu.copy(ping = true))
+        assertEquals(StepState.OPTIONAL, steps.state(StepId.QNN))
+        assertTrue(steps.first { it.id == StepId.QNN }.runnable)
+        assertEquals(StepState.ACTION, steps.state(StepId.INSTALL))
+    }
+
+    @Test fun `an installed QNN package shows as done and supplies the skel`() {
+        val s = rooted("qnn_mod" to "yes", "mod_ver" to Payload.MODULE_VERSION, "skel_dst" to "yes")
+        val steps = evaluate(s, gpu)
+        assertEquals(StepState.DONE, steps.state(StepId.QNN))
+        assertEquals(Msg(R.string.install_ok, listOf(Msg(R.string.skel_qnn))), steps.first { it.id == StepId.INSTALL }.msg)
+    }
+
+    @Test fun `the test reports whether apps can open the NPU`() {
+        val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running", "pub_cdsprpc" to "yes")
+        fun appMsg(open: Boolean) = evaluate(on, gpu.copy(ping = true, appOpen = open)).first { it.id == StepId.TEST }.msg.args.first()
+        assertEquals(Msg(R.string.app_open_ok), appMsg(true))
+        assertEquals(Msg(R.string.app_open_fail), appMsg(false))
+    }
 }

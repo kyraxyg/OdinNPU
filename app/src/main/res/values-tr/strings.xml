@@ -43,8 +43,6 @@
     <string name="test_ready">NPU\'dan hazır bir kod modülünü yükleyip çalıştırmasını ister.</string>
     <string name="test_ok">NPU bir kod modülü çalıştırdı. %1$s</string>
     <string name="test_fail">NPU test modülünü çalıştıramadı. Kayda bak.</string>
-    <string name="app_ping_ok">Uygulamalar da kullanabiliyor.</string>
-    <string name="app_ping_fail">Uygulama olarak çalıştırınca test başarısız; uygulamalar için önce yeniden başlatmak gerekebilir.</string>
 
     <string name="install_ready">odinnpu modülünü kurar.</string>
     <string name="install_replace">Kurulu odinnpu %1$s yerine geçer.</string>
@@ -84,4 +82,18 @@
     <string name="ask_reenable_title">Modül yeniden açılsın mı?</string>
     <string name="ask_reenable_body">Bitmeyen bir açılıştan sonra kendini kapattı. Yine olursa modülü kaldır.</string>
     <string name="ask_reenable_confirm">Aç</string>
+
+    <string name="app_open_ok">Uygulamalar da ulaşabiliyor.</string>
+    <string name="app_open_fail">Uygulamalar /dev/fastrpc-cdsp dosyasını henüz açamıyor; NPU\'yu uygulamalara aç adımını tekrar çalıştır.</string>
+    <string name="app_lib_private">Uygulamalar açabiliyor ama bu yazılım libcdsprpc.so dosyasını uygulamalara listelemiyor; kendi kütüphanesini getiren uygulamalar yine çalışır.</string>
+    <string name="step_qnn">QNN 2.50 paketi (isteğe bağlı)</string>
+    <string name="qnn_offer">Nexagon-sm8750\'den: sistemdeki QNN\'i kullanan uygulamalar için Qualcomm kütüphaneleri. İndir, sonra dosyayı seç.</string>
+    <string name="qnn_ok">Kurulu</string>
+    <string name="qnn_pending">Kurulu; yeniden başlatınca etkin olur</string>
+    <string name="qnn_download">İndir</string>
+    <string name="qnn_pick">Dosya seç</string>
+    <string name="qnn_wrong_file">Beklenen qnn_sm8750_accel.zip değil (sha256 %1$s…); hiçbir şey kurulmadı.</string>
+    <string name="skel_qnn">Skel dosyasını QNN paketi sağlıyor.</string>
+    <string name="ask_qnn_title">QNN 2.50 paketi kurulsun mu?</string>
+    <string name="ask_qnn_body">İndirilenlerden qnn_sm8750_accel.zip dosyasını seç. Qualcomm dosyaları içeren üçüncü taraf bir Magisk modülü; yalnızca Nexagon-sm8750\'deki dosyanın birebir aynısı kabul edilir.</string>
 </resources>

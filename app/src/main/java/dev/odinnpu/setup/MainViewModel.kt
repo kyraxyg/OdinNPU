@@ -1,11 +1,12 @@
 package dev.odinnpu.setup
 
 import android.app.Application
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import java.util.concurrent.TimeUnit
+import java.io.RandomAccessFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Ask { LOAD, REBOOT, UNINSTALL, REENABLE }
+enum class Ask { LOAD, REBOOT, UNINSTALL, REENABLE, QNN }
 
 data class UiState(
     val status: Status = Status(emptyMap()),
@@ -25,6 +26,8 @@ data class UiState(
     val skel: Boolean = true,
     val spoof: Boolean = true,
     val ask: Ask? = null,
+    /** The QNN package file picker should open. */
+    val pickQnn: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -107,6 +110,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 readStatus()
                 _ui.update { it.copy(ask = Ask.REBOOT) }
             }
+            Ask.QNN -> _ui.update { it.copy(pickQnn = true) }
             Ask.REENABLE -> launchBusy {
                 appendLog(Root.run("$helper enable").tail())
                 readStatus()
@@ -129,6 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun runStep(id: StepId) {
         if (id == StepId.LOAD && !loadConfirmed) { _ui.update { it.copy(ask = Ask.LOAD) }; return }
         if (id == StepId.REBOOT) { askReboot(); return }
+        if (id == StepId.QNN) { _ui.update { it.copy(ask = Ask.QNN) }; return }
         if (id == StepId.INSTALL && _ui.value.status.crashGuardTripped) { _ui.update { it.copy(ask = Ask.REENABLE) }; return }
         launchBusy { perform(id) }
     }
@@ -138,7 +143,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy {
             var guard = 0
             while (guard++ < 20) {
-                val next = _ui.value.steps.firstOrNull { it.state != StepState.DONE && !(it.id == StepId.GPU && it.state == StepState.WARN) }
+                val next = _ui.value.steps.firstOrNull {
+                    it.state != StepState.DONE && it.state != StepState.OPTIONAL && !(it.id == StepId.GPU && it.state == StepState.WARN)
+                }
                     ?: break
                 when {
                     next.state == StepState.BLOCKED || next.state == StepState.WAITING && next.id != StepId.DEVICE -> break
@@ -194,8 +201,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val r = Root.run("$helper ping $path", timeoutSec = 30)
                     appendLog(r.tail(3))
                     val rootOk = r.values["ping_rc"] == "0"
-                    val appOk = withContext(Dispatchers.IO) { pingAsApp(path) }
-                    updateSession { it.copy(ping = rootOk, appPing = appOk) }
+                    val appOk = withContext(Dispatchers.IO) { appCanOpenFastrpc() }
+                    updateSession { it.copy(ping = rootOk, appOpen = appOk) }
                 }
                 StepId.INSTALL -> {
                     val zip = Payload.zip(ctx)
@@ -211,23 +218,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     readStatus()
                 }
                 StepId.REBOOT -> askReboot()
+                StepId.QNN -> Unit
             }
         } finally {
             updateSession { it.copy(running = null) }
         }
     }
 
-    /** The same NPU test, run as this app: shows whether ordinary apps can reach the NPU. */
-    private fun pingAsApp(path: String): Boolean = try {
-        val p = ProcessBuilder(path).redirectErrorStream(true).start()
-        val done = p.waitFor(20, TimeUnit.SECONDS)
-        if (!done) p.destroyForcibly()
-        val out = if (done) p.inputStream.bufferedReader().readText() else "timeout"
-        appendLog("app: ${out.trim().lines().lastOrNull().orEmpty()}")
-        done && p.exitValue() == 0
+    /** Opens the NPU's device file as this ordinary app, the way AI apps reach it (file mode and SELinux both allow it). */
+    private fun appCanOpenFastrpc(): Boolean = try {
+        RandomAccessFile("/dev/fastrpc-cdsp", "rw").close()
+        appendLog("app: /dev/fastrpc-cdsp open ok")
+        true
     } catch (e: Exception) {
         appendLog("app: ${e.message}")
         false
+    }
+
+    fun qnnPickerShown() = _ui.update { it.copy(pickQnn = false) }
+
+    /** The user picked the downloaded QNN package: check it is exactly Nexagon's file, then install it. */
+    fun installQnn(uri: Uri?) {
+        if (uri == null) return
+        launchBusy {
+            updateSession { it.copy(running = StepId.QNN) }
+            try {
+                val zip = Payload.qnnZip(ctx)
+                val sha = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)?.use { i -> zip.outputStream().use { i.copyTo(it) } }
+                    sha256(zip.readBytes())
+                }
+                if (sha != Payload.QNN_SHA256) {
+                    appendLog(ctx.getString(R.string.qnn_wrong_file, sha.take(12)))
+                    zip.delete()
+                    return@launchBusy
+                }
+                val tmp = "/data/local/tmp/odinnpu"
+                val r = Root.run(
+                    "mkdir -p $tmp && cp ${zip.absolutePath} $tmp/qnn.zip && $helper qnn $tmp/qnn.zip; rc=\$?; rm -f $tmp/qnn.zip; exit \$rc",
+                    timeoutSec = 180,
+                )
+                zip.delete()
+                appendLog(r.tail(4))
+                readStatus()
+            } finally {
+                updateSession { it.copy(running = null) }
+            }
+        }
     }
 
     companion object {

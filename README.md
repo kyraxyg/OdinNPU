@@ -22,7 +22,8 @@ Each step checks first and is skipped when it's already done. **Run all steps** 
 | Kernel module file | built-in `.ko` sha256 | — |
 | Turn on the NPU | `remoteproc-cdsp` state | `insmod` until the next restart, after a confirmation |
 | Open the NPU to apps | `/dev/fastrpc-cdsp` mode, `vendor.cdsprpcd` | `chmod 0666` FastRPC and DMA-BUF heaps, live SELinux rules, restarts `cdsprpcd` |
-| NPU test | the NPU loads and runs `libbenchmark_skel.so` (as root, then as an app) | — |
+| NPU test | the NPU loads and runs `libbenchmark_skel.so` (run from `/data/local/tmp`, where the linker allows vendor libraries); this app can open `/dev/fastrpc-cdsp` | — |
+| QNN 2.50 package (optional) | module `qnn_sm8750_accel` installed | opens the download link; installs the picked file only if it is exactly Nexagon-sm8750's `qnn_sm8750_accel.zip` (sha256 `21304751…4262`) |
 | Turn on at every boot | module `odinnpu` installed | builds and installs the module zip (only after the test passed) |
 | Restart and check | the module's boot log says `NPU ON` | restarts, after a confirmation |
 
@@ -34,7 +35,8 @@ itself off on the next boot.
 
 - **QNN library for apps** (on): adds the firmware's own `/vendor/etc/ASR_binary/Whisper/libQnnHtpV79Skel.so` to
   `/vendor/dsp/cdsp` through the module (systemless). The NPU runs without it; apps that use Qualcomm's QNN HTP backend
-  and don't ship this file look for it there.
+  and don't ship this file look for it there. When the QNN 2.50 package is installed, its own skel is used instead, since
+  the CPU-side QNN libraries and the skel must be the same version.
 - **Report chip as SM8750** (on): sets `ro.soc.model`, `ro.vendor.qti.soc_id` and `/sys/devices/soc0/*` to the
   Snapdragon 8 Elite values, for apps that only know that chip name. Every app sees it.
 

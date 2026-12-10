@@ -31,6 +31,9 @@ data class Status(val v: Map<String, String>) {
     val skelDst get() = yes("skel_dst")
     val oldScript get() = yes("old_script")
     val oldSkelModule get() = yes("old_skel_mod")
+    val cdsprpcPublic get() = yes("pub_cdsprpc")
+    val qnnModule get() = yes("qnn_mod")
+    val qnnPending get() = yes("qnn_pending")
 
     /** The module's crash guard switched it off after a boot that never finished loading. */
     val crashGuardTripped get() = modDisabled && modLog.contains("did not finish")
@@ -48,18 +51,21 @@ enum class StepId(@StringRes val title: Int) {
     LOAD(R.string.step_load),
     ACCESS(R.string.step_access),
     TEST(R.string.step_test),
+    QNN(R.string.step_qnn),
     INSTALL(R.string.step_install),
     REBOOT(R.string.step_reboot),
 }
 
-enum class StepState { DONE, ACTION, WAITING, RUNNING, WARN, FAILED, BLOCKED }
+/** OPTIONAL: offered, never required, skipped by "run all". */
+enum class StepState { DONE, ACTION, OPTIONAL, WAITING, RUNNING, WARN, FAILED, BLOCKED }
 
 /** A string resource and its arguments; an argument that is itself a [Msg] is resolved too. */
 data class Msg(@StringRes val res: Int, val args: List<Any> = emptyList())
 
 data class StepView(val id: StepId, val state: StepState, val msg: Msg) {
     /** The step has something for the app to do now. */
-    val runnable get() = state == StepState.ACTION || state == StepState.FAILED || state == StepState.WARN && id == StepId.LOAD
+    val runnable get() = state == StepState.ACTION || state == StepState.FAILED || state == StepState.WARN && id == StepId.LOAD ||
+        state == StepState.OPTIONAL
 }
 
 /** Session facts that the device does not keep. */
@@ -68,7 +74,8 @@ data class Session(
     val payloadOk: Boolean = true,
     val gpu: String = "",
     val ping: Boolean? = null,
-    val appPing: Boolean? = null,
+    /** This app could open /dev/fastrpc-cdsp, as AI apps do. */
+    val appOpen: Boolean? = null,
     val loadInterrupted: Boolean = false,
     val running: StepId? = null,
 )
@@ -133,15 +140,31 @@ fun evaluate(s: Status, session: Session): List<StepView> {
         else -> add(StepId.ACCESS, StepState.ACTION, Msg(R.string.access_closed, listOf(s.fastrpc, s.v["cdsprpcd"].orEmpty())))
     }
     // 8. real test: the NPU loads and runs a stock code module
-    val appPing = when (session.appPing) { true -> R.string.app_ping_ok; false -> R.string.app_ping_fail; null -> R.string.empty }
+    val appPing = when {
+        session.appOpen == false -> R.string.app_open_fail
+        session.appOpen == true && !s.cdsprpcPublic -> R.string.app_lib_private
+        session.appOpen == true -> R.string.app_open_ok
+        else -> R.string.empty
+    }
     when {
         !done(StepId.ACCESS) -> add(StepId.TEST, StepState.WAITING, Msg(R.string.waiting))
         session.ping == true -> add(StepId.TEST, StepState.DONE, Msg(R.string.test_ok, listOf(Msg(appPing))))
         session.ping == false -> add(StepId.TEST, StepState.FAILED, Msg(R.string.test_fail))
         else -> add(StepId.TEST, StepState.ACTION, Msg(R.string.test_ready))
     }
-    // 9. install the boot module (only after the NPU came up once without trouble)
-    val skel = if (s.skelDst) R.string.skel_present else R.string.skel_absent
+    // 9. optional QNN 2.50 package, downloaded by the user
+    when {
+        s.qnnPending -> add(StepId.QNN, StepState.DONE, Msg(R.string.qnn_pending))
+        s.qnnModule -> add(StepId.QNN, StepState.DONE, Msg(R.string.qnn_ok))
+        !s.rooted -> add(StepId.QNN, StepState.WAITING, Msg(R.string.needs_root))
+        else -> add(StepId.QNN, StepState.OPTIONAL, Msg(R.string.qnn_offer))
+    }
+    // 10. install the boot module (only after the NPU came up once without trouble)
+    val skel = when {
+        s.qnnModule -> R.string.skel_qnn
+        s.skelDst -> R.string.skel_present
+        else -> R.string.skel_absent
+    }
     when {
         s.crashGuardTripped -> add(StepId.INSTALL, StepState.FAILED, Msg(R.string.install_guard))
         s.moduleCurrent -> add(StepId.INSTALL, StepState.DONE, Msg(R.string.install_ok, listOf(Msg(skel))))
@@ -149,7 +172,7 @@ fun evaluate(s: Status, session: Session): List<StepView> {
         s.modVersion.isNotEmpty() -> add(StepId.INSTALL, StepState.ACTION, Msg(R.string.install_replace, listOf(s.modVersion)))
         else -> add(StepId.INSTALL, StepState.ACTION, Msg(R.string.install_ready))
     }
-    // 10. restart, then confirm the module turned the NPU on by itself
+    // 11. restart, then confirm the module turned the NPU on by itself
     when {
         s.bootedWithModule && s.npuOn -> add(StepId.REBOOT, StepState.DONE, Msg(R.string.reboot_ok))
         !done(StepId.INSTALL) -> add(StepId.REBOOT, StepState.WAITING, Msg(R.string.waiting))

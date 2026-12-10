@@ -10,6 +10,11 @@ object Payload {
     const val KO_SHA256 = "a06279d165713227cb8ee0e36967ccb83309278d814de34979953e5253815c1c"
     const val MODULE_VERSION = "v2.0.0"
     val CHIPS = setOf("CQ8725S", "SM8750")
+
+    /** Nexagon-sm8750's QNN 2.50 package: the user downloads it; only this exact file is installed. */
+    const val QNN_SHA256 = "213047518b39ab76f89cdd89368b701ad0c13a1d16bbc3603e0b97b570584262"
+    const val QNN_URL = "https://github.com/yantalibal-null/Nexagon-sm8750/raw/main/prebuilt/qnn_sm8750_accel.zip"
+    fun qnnZip(ctx: Context) = File(dir(ctx), "qnn_sm8750_accel.zip")
     private const val ROOT = "odinnpu"
     private const val MODULE = "odinnpu/module"
 

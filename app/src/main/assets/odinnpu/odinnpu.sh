@@ -7,6 +7,9 @@ MOD=/data/adb/modules/odinnpu
 MOD_UPD=/data/adb/modules_update/odinnpu
 SKEL_SRC=/vendor/etc/ASR_binary/Whisper/libQnnHtpV79Skel.so
 SKEL_DST=/vendor/dsp/cdsp/libQnnHtpV79Skel.so
+QNN=/data/adb/modules/qnn_sm8750_accel
+QNN_UPD=/data/adb/modules_update/qnn_sm8750_accel
+QNN_SHA=213047518b39ab76f89cdd89368b701ad0c13a1d16bbc3603e0b97b570584262
 TMP=/data/local/tmp/odinnpu
 
 cdsp_state() {
@@ -37,6 +40,12 @@ allow untrusted_app adsprpcd_file file { read open getattr map execute }"
   echo policy=ok
 }
 mode() { stat -c '%a %U:%G' "$1" 2>/dev/null || echo missing; }
+install_zip() { # module zip with Magisk, KernelSU or APatch
+  if command -v magisk >/dev/null 2>&1; then magisk --install-module "$1"
+  elif [ -x /data/adb/ksud ]; then /data/adb/ksud module install "$1"
+  elif [ -x /data/adb/apd ]; then /data/adb/apd module install "$1"
+  else echo install=no_manager; return 1; fi
+}
 
 case "$1" in
 status)
@@ -67,6 +76,10 @@ status)
   echo "skel_dst=$(yn [ -f $SKEL_DST ])"
   echo "old_script=$(yn [ -f /data/adb/service.d/enable-cdsp.sh ])"
   echo "old_skel_mod=$(yn [ -d /data/adb/modules/npu_htp_skel ] && [ ! -f /data/adb/modules/npu_htp_skel/remove ])"
+  echo "pub_cdsprpc=$(yn grep -qx 'libcdsprpc.so' /vendor/etc/public.libraries.txt)"
+  echo "qnn_mod=$(yn [ -f $QNN_UPD/module.prop ] || { [ -f $QNN/module.prop ] && [ ! -f $QNN/remove ]; })"
+  echo "qnn_pending=$(yn [ -f $QNN_UPD/module.prop ])"
+  echo "qnn_lib=$(yn [ -f /vendor/lib64/libQnnHtp.so ])"
   ;;
 cleanup) # earlier manual installs that would load the module a second time or duplicate the skel
   rm -f /data/adb/service.d/enable-cdsp.sh
@@ -99,15 +112,24 @@ access) # opens the NPU to apps until the next restart
   echo "fastrpc=$(mode /dev/fastrpc-cdsp)"
   ;;
 ping) # $2 = npu_ping binary. Asks the NPU to load and run a stock code module.
-  "$2"; echo "ping_rc=$?"
+  # Run from /data/local/tmp: the linker lets programs there load vendor libraries (libcdsprpc.so);
+  # from an app's own folder it refuses them.
+  mkdir -p $TMP && cp "$2" $TMP/npu_ping && chmod 755 $TMP/npu_ping
+  $TMP/npu_ping; echo "ping_rc=$?"
   ;;
 install) # $2 = module zip
-  if command -v magisk >/dev/null 2>&1; then magisk --install-module "$2"
-  elif [ -x /data/adb/ksud ]; then /data/adb/ksud module install "$2"
-  elif [ -x /data/adb/apd ]; then /data/adb/apd module install "$2"
-  else echo install=no_manager; exit 1; fi
-  rc=$?; [ $rc -eq 0 ] && echo install=ok || { echo install=failed; echo "rc=$rc"; exit 1; }
+  install_zip "$2"; rc=$?
+  [ $rc -eq 0 ] && echo install=ok || { echo install=failed; echo "rc=$rc"; exit 1; }
   ;;
+qnn) # $2 = qnn_sm8750_accel.zip from Nexagon-sm8750, picked by the user
+  [ "$(sha256sum "$2" | cut -d' ' -f1)" = "$QNN_SHA" ] || { echo qnn=bad_file; exit 1; }
+  install_zip "$2"; rc=$?
+  [ $rc -eq 0 ] || { echo qnn=failed; echo "rc=$rc"; exit 1; }
+  # its QNN 2.50 skel must win over the stock one our module adds (stub and skel versions must match)
+  rm -f $MOD/system/vendor/dsp/cdsp/libQnnHtpV79Skel.so $MOD_UPD/system/vendor/dsp/cdsp/libQnnHtpV79Skel.so
+  echo qnn=ok
+  ;;
+qnn_remove) [ -d $QNN ] && touch $QNN/remove; rm -rf $QNN_UPD; echo qnn_remove=ok ;;
 enable) rm -f $MOD/disable $MOD/.attempt; echo enable=ok ;;
 uninstall)
   [ -d $MOD ] && touch $MOD/remove
@@ -115,5 +137,5 @@ uninstall)
   echo uninstall=ok
   ;;
 reboot) svc power reboot 2>/dev/null || reboot ;;
-*) echo "usage: odinnpu.sh status|cleanup|load KO|access|ping BIN|install ZIP|enable|uninstall|reboot"; exit 2 ;;
+*) echo "usage: odinnpu.sh status|cleanup|load KO|access|ping BIN|install ZIP|qnn ZIP|qnn_remove|enable|uninstall|reboot"; exit 2 ;;
 esac

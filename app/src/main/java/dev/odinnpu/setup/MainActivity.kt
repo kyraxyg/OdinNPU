@@ -1,8 +1,11 @@
 package dev.odinnpu.setup
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -49,12 +52,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 
 private val Accent = Color(0xFF7AB8FF)
 private val Ok = Color(0xFF6FD38A)
@@ -86,6 +91,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Screen(ui: UiState, vm: MainViewModel) {
     val first = remember { FocusRequester() }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { vm.installQnn(it) }
+    LaunchedEffect(ui.pickQnn) {
+        if (ui.pickQnn) {
+            vm.qnnPickerShown()
+            runCatching { picker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+        }
+    }
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(
             Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -112,7 +125,12 @@ private fun Screen(ui: UiState, vm: MainViewModel) {
             }
         }
         LazyColumn(Modifier.weight(0.58f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ui.steps, key = { it.id }) { step -> StepCard(step, enabled = !ui.busy) { vm.runStep(step.id) } }
+            items(ui.steps, key = { it.id }) { step ->
+                StepCard(
+                    step, enabled = !ui.busy,
+                    onOpenLink = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Payload.QNN_URL.toUri())) } },
+                ) { vm.runStep(step.id) }
+            }
         }
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -123,6 +141,7 @@ private fun Screen(ui: UiState, vm: MainViewModel) {
             Ask.REBOOT -> Triple(R.string.ask_reboot_title, R.string.ask_reboot_body, R.string.reboot)
             Ask.UNINSTALL -> Triple(R.string.ask_uninstall_title, R.string.ask_uninstall_body, R.string.uninstall)
             Ask.REENABLE -> Triple(R.string.ask_reenable_title, R.string.ask_reenable_body, R.string.ask_reenable_confirm)
+            Ask.QNN -> Triple(R.string.ask_qnn_title, R.string.ask_qnn_body, R.string.qnn_pick)
         }
         val confirmFocus = remember { FocusRequester() }
         AlertDialog(
@@ -157,10 +176,11 @@ private fun msgText(m: Msg): String {
 }
 
 @Composable
-private fun StepCard(step: StepView, enabled: Boolean, onRun: () -> Unit) {
+private fun StepCard(step: StepView, enabled: Boolean, onOpenLink: () -> Unit = {}, onRun: () -> Unit) {
     val (mark, color) = when (step.state) {
         StepState.DONE -> "✓" to Ok
         StepState.ACTION -> "›" to Accent
+        StepState.OPTIONAL -> "○" to Muted
         StepState.WAITING -> "·" to Muted
         StepState.RUNNING -> "…" to Accent
         StepState.WARN -> "!" to Warn
@@ -181,7 +201,13 @@ private fun StepCard(step: StepView, enabled: Boolean, onRun: () -> Unit) {
             val detail = msgText(step.msg)
             if (detail.isNotBlank()) Text(detail, fontSize = 13.sp, color = if (step.state == StepState.FAILED || step.state == StepState.BLOCKED) Bad else Muted)
         }
-        if (step.runnable) {
+        if (step.id == StepId.QNN && step.state == StepState.OPTIONAL) {
+            Spacer(Modifier.width(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FocusButton(stringResource(R.string.qnn_download), enabled = enabled, onClick = onOpenLink)
+                FocusButton(stringResource(R.string.qnn_pick), enabled = enabled, onClick = onRun)
+            }
+        } else if (step.runnable) {
             Spacer(Modifier.width(8.dp))
             val label = if (step.state == StepState.ACTION) R.string.do_step else R.string.retry
             FocusButton(stringResource(label), enabled = enabled, onClick = onRun)
