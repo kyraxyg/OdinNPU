@@ -213,6 +213,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val r = Root.run("$helper ping $path", timeoutSec = 90)
                     appendLog(r.tail(4))
                     val rootOk = r.values["ping_rc"] == "0"
+                    // (re)apply the app SELinux rules, then check as this ordinary app
+                    appendLog(Root.run("$helper policy").tail(2))
                     val appOk = withContext(Dispatchers.IO) { appCanOpenFastrpc() }
                     val status = readStatus()
                     val hint = if (rootOk) R.string.empty else pingHint(r.out, r.values, status)

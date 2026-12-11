@@ -8,7 +8,7 @@ import java.security.MessageDigest
 object Payload {
     const val KERNEL = "6.6.87-android15-8-maybe-dirty-4k"
     const val KO_SHA256 = "a06279d165713227cb8ee0e36967ccb83309278d814de34979953e5253815c1c"
-    const val MODULE_VERSION = "v2.0.0"
+    const val MODULE_VERSION = "v2.1.0"
     val CHIPS = setOf("CQ8725S", "SM8750")
 
     /** Nexagon-sm8750's QNN 2.50 package: the user downloads it; only this exact file is installed. */

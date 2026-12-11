@@ -121,4 +121,5 @@
     <string name="diag_mem">Available memory: %1$d MB</string>
     <string name="diag_yes">yes</string>
     <string name="diag_no">no</string>
+    <string name="test_app_denied">The NPU works for root, but apps are still refused (SELinux label %1$s), so games and AI apps can\'t use it. Try again; if it stays, share the log.</string>
 </resources>

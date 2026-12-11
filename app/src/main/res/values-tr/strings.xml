@@ -118,4 +118,5 @@
     <string name="diag_mem">Kullanılabilir bellek: %1$d MB</string>
     <string name="diag_yes">evet</string>
     <string name="diag_no">hayır</string>
+    <string name="test_app_denied">NPU root ile çalışıyor ama uygulamalar hâlâ reddediliyor (SELinux etiketi %1$s); oyunlar ve yapay zekâ uygulamaları kullanamaz. Tekrar dene; düzelmezse kaydı paylaş.</string>
 </resources>

@@ -18,6 +18,8 @@ data class Status(val v: Map<String, String>) {
     val koLoaded get() = yes("ko_loaded")
     val fastrpc get() = v["fastrpc"].orEmpty()
     val fastrpcOpen get() = fastrpc.startsWith("666")
+    /** SELinux type of /dev/fastrpc-cdsp; vendor_qdsp_device on the Odin 3. */
+    val fastrpcLabel get() = v["fastrpc_label"].orEmpty()
     val cdsprpcdRunning get() = v["cdsprpcd"] == "running"
     val selinux get() = v["selinux"].orEmpty()
     val rootManager get() = v["root"].orEmpty()
@@ -165,6 +167,9 @@ fun evaluate(s: Status, session: Session): List<StepView> {
     }
     when {
         !done(StepId.ACCESS) -> add(StepId.TEST, StepState.WAITING, Msg(R.string.waiting))
+        // the NPU works for root, but ordinary apps (games, AI apps) are still refused by SELinux
+        session.ping == true && session.appOpen == false ->
+            add(StepId.TEST, StepState.FAILED, Msg(R.string.test_app_denied, listOf(s.fastrpcLabel.ifEmpty { "?" })))
         session.ping == true -> add(StepId.TEST, StepState.DONE, Msg(R.string.test_ok, listOf(Msg(appPing))))
         s.pingRunning -> add(StepId.TEST, StepState.FAILED, Msg(R.string.test_fail, listOf(Msg(R.string.hint_hung))))
         session.ping == false -> add(StepId.TEST, StepState.FAILED, Msg(R.string.test_fail, listOf(Msg(session.pingHint))))

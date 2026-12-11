@@ -35,19 +35,32 @@ root_manager() {
   elif [ -x /data/adb/apd ]; then echo "apatch $(/data/adb/apd -V 2>/dev/null)"
   else echo unknown; fi
 }
-policy() { # live SELinux rules, same as the module's sepolicy.rule
-  rules="allow untrusted_app fastrpc_device chr_file { read write open ioctl getattr map }
-allow untrusted_app vendor_xdsp_device chr_file { read write open ioctl getattr map }
-allow untrusted_app dmabuf_system_heap_device chr_file { read write open ioctl getattr map }
-allow untrusted_app adsprpcd_file dir { read open search getattr }
-allow untrusted_app adsprpcd_file file { read open getattr map execute }"
+policy() { # live SELinux rules: every app domain, on the labels this device really uses
+  # (on the Odin 3 /dev/fastrpc-cdsp is vendor_qdsp_device, and apps run in untrusted_app_27 and others)
+  types=""
+  for n in /dev/fastrpc-cdsp /dev/fastrpc-cdsp-secure /dev/dma_heap/system /dev/dma_heap/qcom,system; do
+    [ -e "$n" ] || continue
+    t=$(stat -c %C "$n" 2>/dev/null | cut -d: -f3)
+    [ -n "$t" ] || continue
+    case " $types " in *" $t "*) ;; *) types="$types $t" ;; esac
+  done
+  rules=""
+  for t in $types; do
+    rules="$rules
+allow untrusted_app_all $t chr_file { read write open ioctl getattr map }
+allowxperm untrusted_app_all $t chr_file ioctl 0x0000-0xffff"
+  done
+  rules="$rules
+allow untrusted_app_all adsprpcd_file dir { read open search getattr }
+allow untrusted_app_all adsprpcd_file file { read open getattr map execute }"
   if command -v magiskpolicy >/dev/null 2>&1; then P=magiskpolicy
   elif [ -x /data/adb/ap/bin/magiskpolicy ]; then P=/data/adb/ap/bin/magiskpolicy
   elif [ -x /data/adb/ksud ]; then
-    echo "$rules" | while read -r r; do /data/adb/ksud sepolicy patch "$r" >/dev/null 2>&1; done; echo policy=ksud; return
+    echo "$rules" | while read -r r; do [ -n "$r" ] && /data/adb/ksud sepolicy patch "$r" >/dev/null 2>&1; done
+    echo policy=ksud; echo "policy_types=${types# }"; return
   else echo policy=none; return; fi
-  echo "$rules" | while read -r r; do $P --live "$r" >/dev/null 2>&1; done
-  echo policy=ok
+  echo "$rules" | while read -r r; do [ -n "$r" ] && $P --live "$r" >/dev/null 2>&1; done
+  echo policy=ok; echo "policy_types=${types# }"
 }
 mode() { stat -c '%a %U:%G' "$1" 2>/dev/null || echo missing; }
 install_zip() { # module zip with Magisk, KernelSU or APatch
@@ -71,6 +84,7 @@ status)
   echo "cdsp=$(cdsp_state)"
   echo "ko_loaded=$(yn grep -q '^enable_cdsp_kcfi ' /proc/modules)"
   echo "fastrpc=$(mode /dev/fastrpc-cdsp)"
+  echo "fastrpc_label=$(stat -c %C /dev/fastrpc-cdsp 2>/dev/null | cut -d: -f3)"
   echo "dmaheap=$(mode /dev/dma_heap/system)"
   echo "cdsprpcd=$(getprop init.svc.vendor.cdsprpcd)"
   echo "selinux=$(getenforce 2>/dev/null)"
@@ -148,6 +162,7 @@ ping) # $2 = npu_ping binary. Asks the NPU to load and run a stock code module.
   code=$(grep -o -i -E '0x8[0-9a-f]{7}' $TMP/ping.out | tail -n 1)
   [ -n "$code" ] && echo "ping_err=$code"
   ;;
+policy) policy ;;
 restart) # experimental: starts a stopped or crashed CDSP again, without a device restart
   r=$(rp_dir); [ -n "$r" ] || { echo restart=absent; exit 1; }
   st=$(cat "$r/state")
@@ -181,5 +196,5 @@ uninstall)
   echo uninstall=ok
   ;;
 reboot) svc power reboot 2>/dev/null || reboot ;;
-*) echo "usage: odinnpu.sh status|cleanup|load KO|access|ping BIN|restart|install ZIP|qnn ZIP|qnn_remove|enable|uninstall|reboot"; exit 2 ;;
+*) echo "usage: odinnpu.sh status|cleanup|load KO|access|policy|ping BIN|restart|install ZIP|qnn ZIP|qnn_remove|enable|uninstall|reboot"; exit 2 ;;
 esac

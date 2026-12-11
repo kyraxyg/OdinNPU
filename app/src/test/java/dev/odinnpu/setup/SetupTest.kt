@@ -20,6 +20,8 @@ class SetupTest {
         ) + extra,
     )
 
+    private operator fun Status.plus(key: String) = Status(v + (key to "vendor_qdsp_device"))
+
     private fun List<StepView>.state(id: StepId) = first { it.id == id }.state
 
     private val gpu = Session(rootAsked = true, gpu = "Adreno (TM) 830 · OpenGL ES 3.2")
@@ -162,7 +164,11 @@ class SetupTest {
         val on = rooted("cdsp" to "running", "fastrpc" to "666 root:system", "cdsprpcd" to "running", "pub_cdsprpc" to "yes")
         fun appMsg(open: Boolean) = evaluate(on, gpu.copy(ping = true, appOpen = open)).first { it.id == StepId.TEST }.msg.args.first()
         assertEquals(Msg(R.string.app_open_ok), appMsg(true))
-        assertEquals(Msg(R.string.app_open_fail), appMsg(false))
+        val denied = evaluate(on + "fastrpc_label", gpu.copy(ping = true, appOpen = false)).first { it.id == StepId.TEST }
+        assertEquals(StepState.FAILED, denied.state)
+        assertEquals(Msg(R.string.test_app_denied, listOf("vendor_qdsp_device")), denied.msg)
+        // the boot module waits until apps can reach the NPU too
+        assertEquals(StepState.WAITING, evaluate(on, gpu.copy(ping = true, appOpen = false)).first { it.id == StepId.INSTALL }.state)
     }
 
     @Test fun `the NPU test is never killed and a hang is reported`() {
@@ -211,5 +217,19 @@ class SetupTest {
         for (key in listOf("gate", "dmesg_up", "dmesg_rpmsg", "dmesg_crash", "rp_recovery", "rp_firmware", "mem_avail_mb", "ping_running")) {
             assertTrue(key, status.contains("echo \"$key="))
         }
+    }
+
+    @Test fun `SELinux rules cover every app domain and the Odin 3 label`() {
+        val rule = File(assets, "module/sepolicy.rule").readText()
+        assertTrue(rule.contains("allow untrusted_app_all vendor_qdsp_device chr_file"))
+        assertTrue(rule.contains("allowxperm untrusted_app_all vendor_qdsp_device chr_file ioctl"))
+        assertFalse(Regex("""allow untrusted_app """).containsMatchIn(rule))
+        for (script in listOf("odinnpu.sh", "module/npu-on.sh")) {
+            val text = File(assets, script).readText()
+            assertTrue(script, text.contains("stat -c %C"))
+            assertTrue(script, text.contains("allow untrusted_app_all \$t chr_file"))
+            assertTrue(script, text.contains("allowxperm untrusted_app_all \$t chr_file ioctl 0x0000-0xffff"))
+        }
+        assertTrue(File(assets, "odinnpu.sh").readText().contains("policy) policy ;;"))
     }
 }

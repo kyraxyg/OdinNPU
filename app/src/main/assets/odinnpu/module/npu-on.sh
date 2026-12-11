@@ -35,6 +35,35 @@ fi
 for n in /dev/fastrpc-cdsp /dev/fastrpc-cdsp-secure /dev/dma_heap/system /dev/dma_heap/qcom,system; do
   [ -e "$n" ] && chmod 0666 "$n"
 done
+# SELinux: allow every app domain on the labels this device really uses (same as the app's helper)
+npu_policy() { # live SELinux rules: every app domain, on the labels this device really uses
+  # (on the Odin 3 /dev/fastrpc-cdsp is vendor_qdsp_device, and apps run in untrusted_app_27 and others)
+  types=""
+  for n in /dev/fastrpc-cdsp /dev/fastrpc-cdsp-secure /dev/dma_heap/system /dev/dma_heap/qcom,system; do
+    [ -e "$n" ] || continue
+    t=$(stat -c %C "$n" 2>/dev/null | cut -d: -f3)
+    [ -n "$t" ] || continue
+    case " $types " in *" $t "*) ;; *) types="$types $t" ;; esac
+  done
+  rules=""
+  for t in $types; do
+    rules="$rules
+allow untrusted_app_all $t chr_file { read write open ioctl getattr map }
+allowxperm untrusted_app_all $t chr_file ioctl 0x0000-0xffff"
+  done
+  rules="$rules
+allow untrusted_app_all adsprpcd_file dir { read open search getattr }
+allow untrusted_app_all adsprpcd_file file { read open getattr map execute }"
+  if command -v magiskpolicy >/dev/null 2>&1; then P=magiskpolicy
+  elif [ -x /data/adb/ap/bin/magiskpolicy ]; then P=/data/adb/ap/bin/magiskpolicy
+  elif [ -x /data/adb/ksud ]; then
+    echo "$rules" | while read -r r; do [ -n "$r" ] && /data/adb/ksud sepolicy patch "$r" >/dev/null 2>&1; done
+    echo policy=ksud; echo "policy_types=${types# }"; return
+  else echo policy=none; return; fi
+  echo "$rules" | while read -r r; do [ -n "$r" ] && $P --live "$r" >/dev/null 2>&1; done
+  echo policy=ok; echo "policy_types=${types# }"
+}
+say "$(npu_policy | tr '\n' ' ')"
 stop vendor.cdsprpcd 2>/dev/null; start vendor.cdsprpcd 2>/dev/null
 sleep 1
 say "NPU ON (fastrpc-cdsp $(ls -l /dev/fastrpc-cdsp 2>/dev/null | cut -c1-10), cdsprpcd $(getprop init.svc.vendor.cdsprpcd))"

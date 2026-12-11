@@ -21,8 +21,8 @@ Each step checks first and is skipped when it's already done. **Run all steps** 
 | Earlier manual installs | `/data/adb/service.d/enable-cdsp.sh`, module `npu_htp_skel` | removes them (they would load the module twice) |
 | Kernel module file | built-in `.ko` sha256 | — |
 | Turn on the NPU | `remoteproc-cdsp` state | `insmod` until the next restart, after a confirmation |; if the module is loaded but the CDSP is stopped or crashed, offers an **experimental** restart of the CDSP (`recovery`/`state` in sysfs), after a confirmation |
-| Open the NPU to apps | `/dev/fastrpc-cdsp` mode, `vendor.cdsprpcd` | `chmod 0666` FastRPC and DMA-BUF heaps, live SELinux rules, restarts `cdsprpcd` |
-| NPU test | the NPU loads and runs `libbenchmark_skel.so` (run from `/data/local/tmp`, where the linker allows vendor libraries); this app can open `/dev/fastrpc-cdsp`. Waits up to 60 s and never kills the test; known errors get a one-line explanation | — |
+| Open the NPU to apps | `/dev/fastrpc-cdsp` mode, `vendor.cdsprpcd` | `chmod 0666` FastRPC and DMA-BUF heaps, live SELinux rules for every app domain (`untrusted_app_all`) on the labels the device really uses (read with `stat -c %C`; `vendor_qdsp_device` on the Odin 3), restarts `cdsprpcd` |
+| NPU test | the NPU loads and runs `libbenchmark_skel.so` (run from `/data/local/tmp`, where the linker allows vendor libraries); this app can open `/dev/fastrpc-cdsp` (the step fails if apps are still refused). Waits up to 60 s and never kills the test; known errors get a one-line explanation | — |
 | QNN 2.50 package (optional) | module `qnn_sm8750_accel` installed | opens the download link; installs the picked file only if it is exactly Nexagon-sm8750's `qnn_sm8750_accel.zip` (sha256 `21304751…4262`) |
 | Turn on at every boot | module `odinnpu` installed | builds and installs the module zip (only after the test passed) |
 | Restart and check | the module's boot log says `NPU ON` | restarts, after a confirmation |
